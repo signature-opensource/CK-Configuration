@@ -84,6 +84,8 @@ The basic `ImmutableConfigurationSection` methods are:
 
     Its contract is to return an empty (useless) section when the section doesn't exist. It is always better to use
     `ImmutableConfigurationSection? TryGetSection( string path )` that avoids a stupid allocation.
+    A missing section keeps its chain: one empty section per missing level of the path, so its lookup parent is its
+    real parent (the sections and the "Defaults" above stay reachable) and its `Key` is the last segment of its path.
 
   - The `ImmutableConfigurationSection? GetRequiredSection( IActivityMonitor monitor, string path )` extension method
     should be used instead of the `GetRequiredSection( string )` that throws an

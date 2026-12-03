@@ -270,27 +270,38 @@ public sealed class ImmutableConfigurationSection : IConfigurationSection
     /// <remarks>
     /// This returns an empty section. To avoid totally useless allocations,
     /// use <see cref="TryGetSection(string)"/> to have a null section if it doesn't exist.
+    /// <para>
+    /// A missing section has one empty section per missing level of the <paramref name="path"/> between it and the
+    /// deepest existing one: its lookup parent is its real parent (the <see cref="LookupAllSection"/> and the
+    /// "Defaults" of each level above are reachable from it), its <see cref="Key"/> is the last segment of its path.
+    /// </para>
     /// </remarks>
     public ImmutableConfigurationSection GetSection( string path )
     {
         var sKey = path.AsSpan();
-        var s = Find( ref sKey, _children );
-        if( s != null ) return s;
-        // This mimics the key returned by the standard .Net implementation.
-        var errorKey = path;
-        if( sKey.Length != errorKey.Length )
+        var current = this;
+        for(; ; )
         {
-            var sErrorKey = sKey.Trim( ':' );
-            if( sErrorKey.Contains( ':' ) )
+            var idx = sKey.IndexOf( ':' );
+            var segment = idx < 0 ? sKey : sKey.Slice( 0, idx );
+            var sub = FindChild( segment, current._children, null );
+            if( sub == null )
             {
-                errorKey = string.Empty;
+                // One empty section per missing level.
+                for(; ; )
+                {
+                    var key = segment.ToString();
+                    current = new ImmutableConfigurationSection( current, current._path.Length == 0 ? key : $"{current._path}:{key}", key );
+                    if( idx < 0 ) return current;
+                    sKey = sKey.Slice( idx + 1 );
+                    idx = sKey.IndexOf( ':' );
+                    segment = idx < 0 ? sKey : sKey.Slice( 0, idx );
+                }
             }
-            else
-            {
-                errorKey = sErrorKey.ToString();
-            }
+            current = sub;
+            if( idx < 0 ) return current;
+            sKey = sKey.Slice( idx + 1 );
         }
-        return new ImmutableConfigurationSection( this, ConfigurationPath.Combine( _path, path ), errorKey );
     }
 
     static ImmutableConfigurationSection? Find( ref ReadOnlySpan<char> sKey, ImmutableConfigurationSection[] children, ImmutableConfigurationSection? skip = null )
@@ -298,21 +309,21 @@ public sealed class ImmutableConfigurationSection : IConfigurationSection
         for(; ; )
         {
             var idx = sKey.IndexOf( ':' );
-            if( idx < 0 ) return FindCore( sKey, children, skip );
-            var sub = FindCore( sKey.Slice( 0, idx ), children, skip );
+            if( idx < 0 ) return FindChild( sKey, children, skip );
+            var sub = FindChild( sKey.Slice( 0, idx ), children, skip );
             sKey = sKey.Slice( idx + 1 );
             if( sub == null ) return null;
             children = sub._children;
         }
+    }
 
-        static ImmutableConfigurationSection? FindCore( ReadOnlySpan<char> sKey, ImmutableConfigurationSection[] children, ImmutableConfigurationSection? skip )
+    static ImmutableConfigurationSection? FindChild( ReadOnlySpan<char> sKey, ImmutableConfigurationSection[] children, ImmutableConfigurationSection? skip )
+    {
+        foreach( var child in children )
         {
-            foreach( var child in children )
-            {
-                if( child != skip && sKey.Equals( child.Key, StringComparison.OrdinalIgnoreCase ) ) return child;
-            }
-            return null;
+            if( child != skip && sKey.Equals( child.Key, StringComparison.OrdinalIgnoreCase ) ) return child;
         }
+        return null;
     }
 
     /// <summary>

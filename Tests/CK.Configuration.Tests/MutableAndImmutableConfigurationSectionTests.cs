@@ -119,8 +119,37 @@ public class MutableAndImmutableConfigurationSectionTests
             sSection["::NO:WAY::"].ShouldBeNull();
             sSection.GetSection( "::NO:WAY::" ).Path.ShouldBe( "X:Section:::NO:WAY::" );
             sSection.GetSection( "::NO:WAY::" ).Key.ShouldBe( "" );
+
+            // The key of a missing section is its last segment, however many levels are missing.
+            sSection["NO:WAY:MORE"].ShouldBeNull();
+            sSection.GetSection( "NO:WAY:MORE" ).Path.ShouldBe( "X:Section:NO:WAY:MORE" );
+            sSection.GetSection( "NO:WAY:MORE" ).Key.ShouldBe( "MORE" );
+            sSection.GetSection( "C:NO:WAY" ).Path.ShouldBe( "X:Section:C:NO:WAY" );
+            sSection.GetSection( "C:NO:WAY" ).Key.ShouldBe( "WAY" );
         }
 
+    }
+
+    [Test]
+    public void a_missing_section_has_one_lookup_parent_per_level()
+    {
+        var root = ImmutableConfigurationSection.CreateFromJson( "Root", """
+            {
+                "K": "root",
+                "A": { "K": "a", "Defaults": { "D": "a-defaults" } }
+            }
+            """ );
+        // "A" exists, "A:B" doesn't: its lookup parent is "A", not the root (no hole).
+        var aB = root.GetSection( "A:B" );
+        aB.Exists().ShouldBeFalse();
+        aB.Key.ShouldBe( "B" );
+        aB.LookupAllSection( "K" ).Select( s => s.Value ).ShouldBe( new[] { "root", "a" } );
+        aB.TryResolveValue( "D" ).ShouldBe( "a-defaults" );
+
+        // Nothing exists below the root: one empty level per missing segment ("N:M" is the parent of "N:M:O").
+        var nMO = root.GetSection( "N:M:O" );
+        nMO.Key.ShouldBe( "O" );
+        nMO.LookupAllSectionWithDistance( "K" ).Single().ShouldBe( (root.GetRequiredSection( "K" ), 3) );
     }
 
     [Test]
