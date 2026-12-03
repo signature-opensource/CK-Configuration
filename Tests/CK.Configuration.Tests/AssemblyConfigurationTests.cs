@@ -2,6 +2,7 @@ using CK.Core;
 using Shouldly;
 using NUnit.Framework;
 using StrategyPlugin;
+using System.Collections.Generic;
 using static CK.Testing.MonitorTestHelper;
 
 namespace CK.Configuration.Tests;
@@ -205,6 +206,30 @@ public class AssemblyConfigurationTests
                 logs.ShouldContain( expectedInfo );
                 logs.ShouldContain( expectedWarn );
             }
+        }
+    }
+
+    [Test]
+    public void Create_from_values()
+    {
+        var a = AssemblyConfiguration.Create( TestHelper.Monitor, "StrategyPlugin", new Dictionary<string, string> { { "ConsumerB.Plugins", "B" }, { "Other", "" } } );
+        a.ShouldNotBeNull();
+        a.IsLocked.ShouldBeFalse();
+        a.DefaultAssembly.ShouldBe( "StrategyPlugin" );
+        a.TryResolveAssemblyName( "B", null, out var isAlias, out _, out _ ).ShouldBe( "ConsumerB.Plugins" );
+        isAlias.ShouldBeTrue();
+        a.TryResolveAssemblyName( "Other", null, out isAlias, out _, out _ ).ShouldBe( "Other" );
+        isAlias.ShouldBeFalse();
+        a.TryResolveType( TestHelper.Monitor, "CompositeStrategy", typeNamespace: "StrategyPlugin" ).ShouldNotBeNull();
+
+        AssemblyConfiguration.Create( TestHelper.Monitor, null, null ).ShouldBeSameAs( AssemblyConfiguration.Empty );
+
+        using( TestHelper.Monitor.CollectTexts( out var logs ) )
+        {
+            AssemblyConfiguration.Create( TestHelper.Monitor, null, new Dictionary<string, string> { { "X", "A" }, { "Y", "A" } } ).ShouldBeNull();
+            logs.ShouldContain( "Invalid assembly configuration: the alias 'A' is used by the assemblies 'X' and 'Y'." );
+            AssemblyConfiguration.Create( TestHelper.Monitor, null, new Dictionary<string, string> { { "X", "A,B" } } ).ShouldBeNull();
+            logs.ShouldContain( "Invalid assembly configuration: the alias 'A,B' of the assembly 'X' must not contain a comma." );
         }
     }
 }

@@ -74,6 +74,9 @@ contain "plugins": `AssemblyConfiguration.Resolve` combines the ones of the
 [`"Defaults"` sections](ConfigurationSection/README.md#the-defaults-sections) above a section and its own ones
 (`AssemblyConfiguration.Create`, that combines the "DefaultAssembly" and "Assemblies" of the sections above, is obsolete),
 and `Apply` applies the ones of a subordinated section (the `TypedConfigurationBuilder` does this).
+A configuration model that reads these values itself (along its levels) builds the configuration with
+`AssemblyConfiguration.Create( monitor, defaultAssembly, assemblies )`: `assemblies` maps each assembly name to its
+alias (an empty alias is the name itself); the names are validated as above, the result is never locked.
 
 Assemblies can be aliased:
 

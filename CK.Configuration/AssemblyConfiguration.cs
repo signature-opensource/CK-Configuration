@@ -436,8 +436,53 @@ public sealed class AssemblyConfiguration
     }
 
     /// <summary>
+    /// Creates an assembly configuration from values that a configuration model has read (along its levels: the
+    /// nearest level wins per entry). The result is never <see cref="IsLocked"/>: a configuration seals a section
+    /// with <c>"SealedSection": true</c>.
+    /// </summary>
+    /// <param name="monitor">The monitor to use.</param>
+    /// <param name="defaultAssembly">The default assembly name, if any.</param>
+    /// <param name="assemblies">
+    /// The allowed assemblies: each assembly name to its alias (an empty alias is the name itself). An alias must not
+    /// contain a comma and must be used by one assembly only.
+    /// </param>
+    /// <returns>The assembly configuration or null on error.</returns>
+    public static AssemblyConfiguration? Create( IActivityMonitor monitor, string? defaultAssembly, IReadOnlyDictionary<string, string>? assemblies )
+    {
+        Throw.CheckNotNullArgument( monitor );
+        if( string.IsNullOrWhiteSpace( defaultAssembly ) ) defaultAssembly = null;
+        if( assemblies == null || assemblies.Count == 0 )
+        {
+            return defaultAssembly == null ? Empty : new AssemblyConfiguration( Empty, defaultAssembly, Empty._assemblies, false );
+        }
+        bool success = true;
+        var byAlias = new Dictionary<string, string>();
+        foreach( var (name, a) in assemblies )
+        {
+            if( string.IsNullOrWhiteSpace( name ) )
+            {
+                monitor.Error( "Invalid assembly configuration: an assembly name is empty." );
+                success = false;
+                continue;
+            }
+            var alias = string.IsNullOrWhiteSpace( a ) ? name : a;
+            if( alias.Contains( ',' ) )
+            {
+                monitor.Error( $"Invalid assembly configuration: the alias '{alias}' of the assembly '{name}' must not contain a comma." );
+                success = false;
+            }
+            else if( !byAlias.TryAdd( alias, name ) )
+            {
+                monitor.Error( $"Invalid assembly configuration: the alias '{alias}' is used by the assemblies '{byAlias[alias]}' and '{name}'." );
+                success = false;
+            }
+        }
+        return success ? new AssemblyConfiguration( Empty, defaultAssembly, byAlias, false ) : null;
+    }
+
+    /// <summary>
     /// Tries to create a <see cref="AssemblyConfiguration"/> from the given <paramref name="configuration"/> section.
-    /// Configurations above the <paramref name="configuration"/> are analyzed (and may have locked any Assembly modification). 
+    /// Configurations above the <paramref name="configuration"/> are analyzed (and may have locked any Assembly modification).
     /// </summary>
     /// <param name="monitor">The monitor to use.</param>
     /// <param name="configuration">The configuration to analyze. When null, <see cref="Empty"/> is returned.</param>
