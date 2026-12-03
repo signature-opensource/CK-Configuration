@@ -161,6 +161,9 @@ Obtaining an immutable from a `IConfigurationSection` (that can be of any type) 
 ```csharp
 var c = new ImmutableConfigurationSection( section, lookupParent: null );
 ```
+Without a lookup parent, a section whose path has several segments (`"A:B:C"`) is detached: it gets one empty ancestor
+per level of its path, so its chain is complete and nothing is found above it. When the sections above matter (their
+"Defaults"), give the lookup parent or obtain the section with the `GetSection` of its parent.
 
 Let the proposed extension method be:
 ```csharp

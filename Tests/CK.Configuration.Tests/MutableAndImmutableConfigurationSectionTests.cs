@@ -131,6 +131,31 @@ public class MutableAndImmutableConfigurationSectionTests
     }
 
     [Test]
+    public void a_deep_section_without_lookup_parent_is_detached()
+    {
+        using var config = new ConfigurationManager();
+        config["A:K"] = "a";
+        config["A:Defaults:D"] = "a-defaults";
+        config["A:B:C:V"] = "v";
+
+        // A live deep section (an entry point): captured without its parents, nothing is found above it.
+        var c = new ImmutableConfigurationSection( config.GetSection( "A:B:C" ) );
+        c.Path.ShouldBe( "A:B:C" );
+        c.Key.ShouldBe( "C" );
+        c["V"].ShouldBe( "v" );
+        c.LookupAllSection( "K", skipSectionsOnThisPath: false ).ShouldBeEmpty();
+        c.TryResolveValue( "D" ).ShouldBeNull();
+        c.GetSection( "X:Y" ).Path.ShouldBe( "A:B:C:X:Y" );
+
+        // With the real tree, the same section sees the "Defaults" above it.
+        var root = new ImmutableConfigurationSection( config.GetSection( "A" ) );
+        root.GetSection( "B:C" ).TryResolveValue( "D" ).ShouldBe( "a-defaults" );
+
+        // A lookup parent must be the parent.
+        Util.Invokable( () => new ImmutableConfigurationSection( config.GetSection( "A:B:C" ), root ) ).ShouldThrow<ArgumentException>();
+    }
+
+    [Test]
     public void a_missing_section_has_one_lookup_parent_per_level()
     {
         var root = ImmutableConfigurationSection.CreateFromJson( "Root", """

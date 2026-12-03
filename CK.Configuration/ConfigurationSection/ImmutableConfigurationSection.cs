@@ -41,13 +41,26 @@ public sealed class ImmutableConfigurationSection : IConfigurationSection
     /// <param name="lookupParent">
     /// Optional parent of the <paramref name="section"/>. The parent path must match the parent of the
     /// section path otherwise an <see cref="ArgumentException"/> is raised.
+    /// <para>
+    /// Without it, a section whose path has several segments is detached: it gets one empty ancestor per level of its
+    /// path (the same rule as a missing section of <see cref="GetSection(string)"/>), so its chain is complete and
+    /// nothing is found above it. When the sections above matter (their "Defaults"), give the lookup parent, or obtain
+    /// the section with the <see cref="GetSection(string)"/> of its parent.
+    /// </para>
     /// </param>
     public ImmutableConfigurationSection( IConfigurationSection section, ImmutableConfigurationSection? lookupParent = null )
     {
         Debug.Assert( ConfigurationPath.KeyDelimiter == ":" );
-        if( lookupParent != null && !section.GetParentPath().Equals( lookupParent.Path, StringComparison.OrdinalIgnoreCase ) )
+        if( lookupParent != null )
         {
-            Throw.ArgumentException( nameof( lookupParent ), $"Expected section path to be '{lookupParent.Path}:{section.Key}', got '{section.Path}'." );
+            if( !section.GetParentPath().Equals( lookupParent.Path, StringComparison.OrdinalIgnoreCase ) )
+            {
+                Throw.ArgumentException( nameof( lookupParent ), $"Expected section path to be '{lookupParent.Path}:{section.Key}', got '{section.Path}'." );
+            }
+        }
+        else
+        {
+            lookupParent = CreateEmptyAncestors( section.Path );
         }
         _lookupParent = lookupParent;
         _key = section.Key;
@@ -57,14 +70,34 @@ public sealed class ImmutableConfigurationSection : IConfigurationSection
     }
 
     // No check for parent.
-    ImmutableConfigurationSection( ImmutableConfigurationSection? parent, IConfigurationSection section )
-        : this( section )
+    ImmutableConfigurationSection( ImmutableConfigurationSection parent, IConfigurationSection section )
     {
         _lookupParent = parent;
+        _key = section.Key;
+        _path = section.Path;
+        _value = section.Value;
+        _children = section.GetChildren().Select( c => new ImmutableConfigurationSection( this, c ) ).ToArray();
+    }
+
+    // The empty ancestors of a detached section: one per level of its parent path, null for a root.
+    static ImmutableConfigurationSection? CreateEmptyAncestors( string path )
+    {
+        var parentPath = ConfigurationPath.GetParentPath( path );
+        if( parentPath == null ) return null;
+        ImmutableConfigurationSection? current = null;
+        int start = 0;
+        for(; ; )
+        {
+            int idx = parentPath.IndexOf( ':', start );
+            var end = idx < 0 ? parentPath.Length : idx;
+            current = new ImmutableConfigurationSection( current, parentPath.Substring( 0, end ), parentPath.Substring( start, end - start ) );
+            if( idx < 0 ) return current;
+            start = idx + 1;
+        }
     }
 
     // Unexisting section.
-    ImmutableConfigurationSection( ImmutableConfigurationSection parent, string path, string key )
+    ImmutableConfigurationSection( ImmutableConfigurationSection? parent, string path, string key )
     {
         _key = key;
         _path = path;
